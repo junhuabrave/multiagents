@@ -1,0 +1,97 @@
+- name: Duplicate matching lines with suffix
+  hosts: "{{ target_hosts }}"
+  become: true
+  serial: "{{ wave_size | default(1) }}"
+  gather_facts: false
+
+  vars:
+    suffix: "{{ suffix | default('new') }}"
+    max_lines_changed: "{{ max_lines_changed | default(100) }}"
+
+  tasks:
+    - name: Preflight — target_file exists, is a regular file, under 10MB
+      ansible.builtin.stat:
+        path: "{{ target_file }}"
+      register: tf_stat
+      failed_when:
+        - not tf_stat.stat.exists
+        - not tf_stat.stat.isreg
+        - tf_stat.stat.size | int > 10 * 1024 * 1024
+
+    - name: Snapshot current file to audit directory
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ target_file }}"
+        dest: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/pre{{ target_file }}"
+        mode: "0600"
+      register: snapshot
+
+    - name: Copy transform script to host
+      ansible.builtin.copy:
+        src: scripts/transform.py
+        dest: /var/tmp/skill-transform.py
+        mode: "0755"
+
+    - name: Dry-run transform (predict diff)
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - /var/tmp/skill-transform.py
+          - --path
+          - "{{ target_file }}"
+          - --match-string
+          - "{{ match_string }}"
+          - --suffix
+          - "{{ suffix }}"
+          - --max-lines-changed
+          - "{{ max_lines_changed }}"
+      register: dry_run
+      changed_when: false
+      failed_when: dry_run.rc not in [0, 2, 3]
+
+    - name: Abort if input validation or cap violation
+      ansible.builtin.fail:
+        msg: "Transform preflight failed: {{ dry_run.stderr }}"
+      when: dry_run.rc != 0
+
+    - name: Record predicted diff to audit (check-mode equivalent)
+      ansible.builtin.copy:
+        content: "{{ dry_run.stderr }}"
+        dest: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/predicted-summary.json"
+        mode: "0600"
+
+    - name: Apply transform in place
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - /var/tmp/skill-transform.py
+          - --path
+          - "{{ target_file }}"
+          - --match-string
+          - "{{ match_string }}"
+          - --suffix
+          - "{{ suffix }}"
+          - --max-lines-changed
+          - "{{ max_lines_changed }}"
+          - --in-place
+      register: applied
+      failed_when: applied.rc != 0
+      changed_when: (applied.stderr | from_json).changed
+
+    - name: Record post-apply summary
+      ansible.builtin.copy:
+        content: "{{ applied.stderr }}"
+        dest: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/post-summary.json"
+        mode: "0600"
+
+    - name: Snapshot post-apply file content
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ target_file }}"
+        dest: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/post{{ target_file }}"
+        mode: "0600"
+
+    - name: Clean up transform script
+      ansible.builtin.file:
+        path: /var/tmp/skill-transform.py
+        state: absent

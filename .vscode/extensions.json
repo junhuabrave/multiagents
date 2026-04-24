@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "charliermarsh.ruff",
+    "ms-python.mypy-type-checker",
+    "redhat.vscode-yaml",
+    "redhat.ansible",
+    "ms-azuretools.vscode-docker",
+    "temporalio.temporal",
+    "tamasfe.even-better-toml",
+    "eamodio.gitlens",
+    "streetsidesoftware.code-spell-checker",
+    "github.vscode-github-actions"
+  ]
+}

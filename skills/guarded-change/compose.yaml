@@ -1,0 +1,84 @@
+# Composite skill step graph.
+#
+# Consumed by the control plane's composite executor (Temporal parent
+# workflow `ExecuteComposite`). Each step maps to a child workflow
+# invocation — the child is either another skill (`skill:`) or a local
+# script step (`run:`). Cross-step data flows via `store_as` + `{{ steps.* }}`.
+#
+# This file replaces the monolithic `apply.yml` that mutation and diagnostic
+# skills use. Composites are workflow definitions, not playbooks.
+
+apiVersion: skills.company/v1
+kind: Composite
+spec:
+  name: guarded-change
+  description: Wrap a mutation skill with pre/post health checks and auto-rollback.
+
+  # Variables available to all steps.
+  context:
+    target_hosts: "{{ plan.target_hosts }}"
+    job_id: "{{ plan.job_id }}"
+
+  steps:
+    - id: baseline
+      kind: skill
+      skill_id: "{{ inputs.health_skill_id | default('top-process-check') }}"
+      skill_version: "{{ inputs.health_skill_version | default('resolved-latest') }}"
+      inputs: "{{ inputs.health_skill_inputs | default({}) }}"
+      target_hosts: "{{ context.target_hosts }}"
+      on_fail: abort_composite
+      store_as: baseline_report
+
+    - id: mutate
+      kind: skill
+      skill_id: "{{ inputs.inner_skill_id }}"
+      skill_version: "{{ inputs.inner_skill_version }}"
+      inputs: "{{ inputs.inner_skill_inputs }}"
+      target_hosts: "{{ context.target_hosts }}"
+      # The inner skill's own waves / verify / rollback all run via its own
+      # child workflow. If the inner skill rolls itself back (e.g., its
+      # verify failed), the composite marks this step as failed and exits.
+      on_fail: abort_composite
+      store_as: mutation_result
+
+    - id: post_check
+      kind: skill
+      skill_id: "{{ inputs.health_skill_id | default('top-process-check') }}"
+      skill_version: "{{ inputs.health_skill_version | default('resolved-latest') }}"
+      inputs: "{{ inputs.health_skill_inputs | default({}) }}"
+      target_hosts: "{{ context.target_hosts }}"
+      # If post-check itself fails (not a regression, an outright failure),
+      # treat it as a health regression — we cannot prove the change is safe.
+      on_fail: rollback_step mutate
+      store_as: post_report
+
+    - id: decide
+      kind: script
+      run: scripts/compare_health.py
+      args:
+        baseline: "{{ steps.baseline.report_path }}"
+        post: "{{ steps.post_check.report_path }}"
+        policy: "{{ inputs.regression_policy | default('strict') }}"
+      capture: decision
+      on_result:
+        regression: rollback_step mutate
+        ok: continue
+
+    - id: commit
+      kind: composite_event
+      event: committed
+      attach:
+        - "{{ steps.baseline.report_path }}"
+        - "{{ steps.post_check.report_path }}"
+        - "{{ steps.decide.output }}"
+
+  # When any step triggers `rollback_step <id>`, the composite coordinator
+  # looks up the child workflow for that step and invokes
+  # `RollbackSkill(child_job_id)` — the child's own `rollback.yml` runs.
+  # Rollbacks are recorded as first-class events in the composite audit trail.
+  on_rollback:
+    emit_event: composite_rolled_back
+    attach:
+      - "{{ steps.baseline.report_path | optional }}"
+      - "{{ steps.post_check.report_path | optional }}"
+      - "{{ steps.decide.output | optional }}"

@@ -1,0 +1,65 @@
+- name: Top process check (diagnostic, read-only)
+  hosts: "{{ target_hosts }}"
+  become: false                          # read-only; no privilege needed for top
+  gather_facts: false
+
+  vars:
+    cpu_threshold_pct: "{{ cpu_threshold_pct | default(20.0) }}"
+    mem_threshold_pct: "{{ mem_threshold_pct | default(50.0) }}"
+    sample_count: "{{ sample_count | default(1) }}"
+
+  tasks:
+    - name: Confirm /usr/bin/top exists
+      ansible.builtin.stat:
+        path: /usr/bin/top
+      register: top_bin
+      failed_when: not top_bin.stat.exists
+
+    - name: Capture top output ({{ sample_count }} samples)
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/top
+          - -bn{{ sample_count }}
+          - -w512
+      register: top_out
+      changed_when: false
+
+    - name: Copy analyzer script to host
+      ansible.builtin.copy:
+        src: scripts/analyze_top.py
+        dest: /var/tmp/analyze_top.py
+        mode: "0755"
+
+    - name: Analyze top output
+      ansible.builtin.shell: |
+        /usr/bin/python3 /var/tmp/analyze_top.py \
+          --cpu-threshold {{ cpu_threshold_pct }} \
+          --mem-threshold {{ mem_threshold_pct }}
+      args:
+        stdin: "{{ top_out.stdout }}"
+      register: analysis
+      changed_when: false
+
+    - name: Parse report
+      ansible.builtin.set_fact:
+        report: "{{ analysis.stdout | from_json }}"
+
+    - name: Write structured report to audit store (local control node)
+      ansible.builtin.copy:
+        content: "{{ analysis.stdout }}"
+        dest: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/top-report.json"
+        mode: "0640"
+      delegate_to: localhost
+
+    - name: Surface alerts on stdout for operator
+      ansible.builtin.debug:
+        msg: >-
+          host={{ report.host }} severity={{ report.severity }}
+          alerts={{ report.alerts | length }}
+          top_cpu={{ report.top_cpu[0].cpu if report.top_cpu else 0 }}%
+          top_mem={{ report.top_mem[0].mem if report.top_mem else 0 }}%
+
+    - name: Clean up analyzer script
+      ansible.builtin.file:
+        path: /var/tmp/analyze_top.py
+        state: absent

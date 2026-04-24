@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "top-process-check inputs",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cpu_threshold_pct": {
+      "type": "number",
+      "default": 20.0,
+      "minimum": 0.0,
+      "maximum": 1000.0,
+      "description": "Alert if any top process exceeds this %CPU (multi-core can exceed 100)."
+    },
+    "mem_threshold_pct": {
+      "type": "number",
+      "default": 50.0,
+      "minimum": 0.0,
+      "maximum": 100.0
+    },
+    "sample_count": {
+      "type": "integer",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 10
+    }
+  }
+}

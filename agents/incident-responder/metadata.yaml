@@ -1,0 +1,67 @@
+id: incident-responder
+kind: orchestration_agent                # vs. skill
+version: 1.0.0
+author: integration-team@company
+signed_by: keyring:integration-agents-key
+
+# Agent runs as a long-lived service but each reasoning step is a Temporal
+# activity. This is the workflow that drives it.
+driver_workflow: IncidentResponse
+
+# Tool surface — enforced by the loader. Any tool name not on this list
+# is not bindable at runtime, regardless of what the system prompt says.
+allowed_tools:
+  - query_alert_context
+  - run_diagnostic_skill
+  - query_audit
+  - query_metrics
+  - propose_remediation_plan
+
+# Disallowed tool classes — defense in depth. If a future SDK version
+# accidentally exposes more tools, the loader refuses to start.
+disallowed_tool_classes:
+  - shell
+  - file_edit
+  - file_write
+  - arbitrary_http
+
+# Skill invocation restrictions — the agent can only run skills of these
+# operation_types through its tools. `run_diagnostic_skill` is gated on this.
+allowed_skill_invocation_types:
+  - diagnostic
+
+# Plans this agent can propose — enforced at propose_remediation_plan.
+# The agent may propose mutation or composite skills as remediation, but
+# never invoke them directly.
+proposable_plan_types:
+  - mutation
+  - composite
+
+# Reasoning loop caps — prevents runaway cost / context.
+max_reason_steps: 12
+max_diagnostics_per_session: 8
+max_session_wall_clock_min: 30
+
+# Model pinning — agent versions are reproducible.
+model: claude-sonnet-4-6
+temperature: 0.0
+
+# Subagents this agent may spawn. Each has its own tool surface file.
+allowed_subagents:
+  - log-analyzer@1.0.0
+  - correlation@1.0.0
+
+# Kill switch
+kill_switch_group: orchestration-agents
+
+# Auto-execution policy — when, if ever, may the agent's remediation
+# plan skip human approval?
+auto_execute_policy:
+  never_if:
+    - env: prod
+    - blast_radius_gte: service_level
+  allowed_if:
+    - env: dev
+    - blast_radius: host
+    - inner_skill_operation_type: diagnostic    # re-running a diagnostic
+                                                # never needs approval

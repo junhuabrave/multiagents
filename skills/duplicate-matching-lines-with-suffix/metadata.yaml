@@ -1,0 +1,33 @@
+id: duplicate-matching-lines-with-suffix
+version: 1.0.0
+author: integration-team@company
+signed_by: keyring:integration-skills-key
+
+operation_type: mutation              # mutation | diagnostic | composite
+blast_radius: host                    # one file on N hosts; still host-scoped
+required_tags: []                     # no role requirement; file path is the scope
+required_vault_paths: []              # no secrets needed for text transform
+
+max_parallel_hosts: 20
+wave_pattern: [1, "25%", "100%"]
+wave_delay_min: 2
+
+inverse: rollback.yml
+auto_rollback_on:
+  - verify_failed
+
+approval_required_if:
+  - target_file_matches: "^/etc/(passwd|shadow|sudoers)"    # hard gate
+  - target_file_matches: "^/boot/"                           # hard gate
+  - env: prod
+    blast_radius_gte: cluster
+
+kill_switch_group: text-transform
+
+protected_paths:                      # skill refuses these outright
+  - /etc/shadow
+  - /etc/sudoers
+  - /boot/*
+  - /dev/*
+  - /proc/*
+  - /sys/*

@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# Editors
+.vscode/*.log
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Environments / secrets
+.env
+.env.local
+*.pem
+*.key
+secrets/
+vault-token
+
+# Docker / local dev
+docker-data/
+postgres-data/
+minio-data/
+temporal-data/
+
+# Audit artifacts (local runs only)
+var/audit/
+/tmp/audit/
+
+# Build artifacts
+*.whl
+*.tar.gz

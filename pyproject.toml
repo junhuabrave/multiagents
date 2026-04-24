@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cowork-integration-platform"
+version = "0.1.0"
+description = "Agent-based automation platform for a global integration team."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+authors = [{name = "Integration Team"}]
+
+dependencies = [
+    # Temporal — durable workflow control plane
+    "temporalio>=1.7.0",
+
+    # Claude Agent SDK (rename once you pin a release)
+    # "claude-agent-sdk>=0.1.0",     # uncomment once the package is published
+    "anthropic>=0.34.0",             # direct API fallback for now
+
+    # Data / schema
+    "pydantic>=2.7",
+    "PyYAML>=6.0",
+    "jsonschema>=4.22",
+
+    # Storage / infra clients
+    "psycopg[binary]>=3.1",          # Postgres audit store
+    "boto3>=1.34",                   # S3 / MinIO blob store
+    "hvac>=2.3",                     # HashiCorp Vault
+
+    # HTTP / misc
+    "httpx>=0.27",
+    "structlog>=24.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "types-PyYAML",
+    "ansible-lint>=24.0",
+    "molecule>=6.0",
+    "molecule-plugins[docker]>=23.0",
+]
+
+[project.scripts]
+validate-skills = "scripts.validate_skills:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]  # line-length handled separately
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+show_error_codes = true
+ignore_missing_imports = true

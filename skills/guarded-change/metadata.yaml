@@ -1,0 +1,44 @@
+id: guarded-change
+version: 1.0.0
+author: integration-team@company
+signed_by: keyring:integration-skills-key
+
+operation_type: composite                # mutation | diagnostic | composite
+
+# A composite's blast radius is computed at plan-submission time as the
+# max() of its resolved children. The literal value declared here is the
+# ceiling — composite cannot exceed this even if a child skill could.
+blast_radius_ceiling: region
+
+# Composite waves are *outer* waves; inner skills use their own wave pattern
+# for each outer wave's host slice.
+max_parallel_hosts: 50
+wave_pattern: [1, "25%", "100%"]
+wave_delay_min: 5
+
+# Composites do not have an inverse playbook. Rollback cascades through
+# children via the composite coordinator.
+inverse: null
+auto_rollback_on:
+  - health_regression
+  - inner_skill_verify_failed
+  - inner_skill_apply_failed
+
+# Approval rules: the composite runs if EITHER (a) its own rules match, OR
+# (b) any child skill's rules match. Union, not intersection.
+approval_required_if:
+  - env: prod
+    blast_radius_gte: service_level
+inherits_approval_from_children: true    # union with children's rules
+
+kill_switch_group: composites
+
+# Nesting policy — composites can wrap composites, but limits prevent
+# runaway recursion.
+max_nesting_depth: 3
+disallow_self_nesting: true
+
+# Composites declare which operation_types they can wrap. Enforced at
+# submission time.
+allowed_inner_types: [mutation]
+allowed_health_types: [diagnostic]

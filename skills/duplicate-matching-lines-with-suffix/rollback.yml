@@ -1,0 +1,27 @@
+- name: Rollback duplicate-matching-lines-with-suffix
+  hosts: "{{ target_hosts }}"
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Check that pre-apply snapshot exists
+      ansible.builtin.stat:
+        path: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/pre{{ target_file }}"
+      register: snap
+      failed_when: not snap.stat.exists
+
+    - name: Atomically restore snapshot
+      ansible.builtin.copy:
+        remote_src: true
+        src: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/pre{{ target_file }}"
+        dest: "{{ target_file }}"
+        mode: preserve
+      register: restored
+
+    - name: Record rollback event
+      ansible.builtin.copy:
+        content: |
+          {"event": "rolled_back", "job_id": "{{ job_id }}",
+           "host": "{{ inventory_hostname }}", "target_file": "{{ target_file }}"}
+        dest: "/var/audit/jobs/{{ job_id }}/{{ inventory_hostname }}/rollback.json"
+        mode: "0600"

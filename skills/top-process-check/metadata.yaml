@@ -1,0 +1,27 @@
+id: top-process-check
+version: 1.0.0
+author: integration-team@company
+signed_by: keyring:integration-skills-key
+
+operation_type: diagnostic            # read-only; no inverse required
+blast_radius: host
+required_tags: []
+required_vault_paths: []
+
+max_parallel_hosts: 200               # safe to fan out widely — read-only
+wave_pattern: ["100%"]                # no canary needed for reads
+wave_delay_min: 0
+
+inverse: null                         # diagnostic skills have no rollback
+auto_rollback_on: []
+
+approval_required_if: []              # never needs approval — read-only
+
+kill_switch_group: diagnostics
+
+# Integration with proactive agent (year-2 vision):
+# alerts emitted by this skill are published to the "host-health-alerts"
+# topic on the control plane; subscribed remediation skills can then propose
+# jobs via the policy gateway. Disabled by default in phase 1–2.
+alert_topics:
+  - host-health-alerts

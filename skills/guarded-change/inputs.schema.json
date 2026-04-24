@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "guarded-change inputs",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["inner_skill_id", "inner_skill_version", "inner_skill_inputs"],
+  "properties": {
+    "inner_skill_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,63}$",
+      "description": "Skill ID. Must resolve to operation_type=mutation."
+    },
+    "inner_skill_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "inner_skill_inputs": {
+      "type": "object",
+      "description": "Validated against inner skill's own inputs.schema.json at submission."
+    },
+    "health_skill_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,63}$",
+      "default": "top-process-check"
+    },
+    "health_skill_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "health_skill_inputs": {
+      "type": "object",
+      "default": {}
+    },
+    "regression_policy": {
+      "type": "string",
+      "enum": ["strict", "lenient"],
+      "default": "strict"
+    }
+  }
+}
